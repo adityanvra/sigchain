@@ -134,13 +134,13 @@ export function LoginPage() {
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" size="sm" onClick={() => fill("mahasiswa")}>Mahasiswa</Button>
               <Button variant="outline" size="sm" onClick={() => fill("admin")}>
-                Admin
+                Super Admin
               </Button>
               <Button variant="outline" size="sm" onClick={() => fill("akademik")}>
-                Akademisi
+                Dosen
               </Button>
               <Button variant="outline" size="sm" onClick={() => fill("administrasi")}>
-                Administrasi
+                Admin
               </Button>
             </div>
           </div>
