@@ -95,7 +95,6 @@ test("server recording: API, PDF, identity, chain proof and retry", { timeout: 1
       assert.equal(applied.json.hash.length, 64);
       return { id, hash: applied.json.hash };
     }
-    assert.equal((await request("/auth/profile", token, { walletAddress: "not-an-address" }, "PUT")).status, 400);
     const customWallet = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
     const clearedProfile = await request("/auth/profile", token, { walletAddress: null }, "PUT");
     assert.equal(clearedProfile.status, 200);
@@ -103,7 +102,22 @@ test("server recording: API, PDF, identity, chain proof and retry", { timeout: 1
     const updatedProfile = await request("/auth/profile", token, { walletAddress: ` ${ethers.getAddress(customWallet)} ` }, "PUT");
     assert.equal(updatedProfile.status, 200);
     assert.equal(updatedProfile.json.user.walletAddress, customWallet);
-    check("profile wallet can be edited or cleared without affecting server signing");
+    for (const badWallet of [
+      "not-an-address",
+      "0x12345",
+      "0x" + "g".repeat(40),
+      "0xAbCdEfAbCdEfAbCdEfAbCdEfAbCdEfAbCdEfAbCd",
+      "0Xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+      12345,
+    ]) {
+      const rejected = await request("/auth/profile", token, { nama: "Should Not Update", walletAddress: badWallet }, "PUT");
+      assert.equal(rejected.status, 400);
+    }
+    const meAfterInvalid = await request("/auth/me", token);
+    assert.equal(meAfterInvalid.status, 200);
+    assert.equal(meAfterInvalid.json.user.walletAddress, customWallet);
+    assert.notEqual(meAfterInvalid.json.user.nama, "Should Not Update");
+    check("profile wallet can be edited or cleared and invalid addresses never overwrite stored data");
     const doc = await preparedDocument("server signing");
     check("four login combinations; all failures use the same generic message");
     check("upload -> visual signature -> final PDF/hash; draft cannot be anchored");

@@ -180,12 +180,17 @@ export function ProfilePage() {
                 id="walletAddress"
                 placeholder="0x…"
                 className="font-mono text-xs"
+                aria-invalid={Boolean(walletAddress.trim() && !isAddress(walletAddress.trim()))}
                 value={walletAddress}
                 onChange={(e) => setWalletAddress(e.target.value)}
               />
-              {walletAddress.trim() && isAddress(walletAddress.trim()) ? (
+              {walletAddress.trim() && !isAddress(walletAddress.trim()) ? (
+                <p className="text-xs text-destructive">
+                  Format alamat wallet tidak valid (harus diawali 0x dan 42 karakter heksadesimal).
+                </p>
+              ) : walletAddress.trim() ? (
                 <p className="text-xs text-muted-foreground">
-                  Tersimpan: <span className="font-mono">{shortAddress(walletAddress.trim())}</span>
+                  Format alamat valid: <span className="font-mono">{shortAddress(walletAddress.trim())}</span>
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
