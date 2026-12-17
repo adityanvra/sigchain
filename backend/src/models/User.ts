@@ -11,7 +11,7 @@ export interface IUser extends MongoDoc {
   jabatan: string[];
   unit?: string;
   nim?: string;
-  walletAddress?: string;
+  walletAddress?: string | null;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidate: string): Promise<boolean>;

@@ -21,10 +21,12 @@ export const registerSchema = z.object({
 });
 
 export const profileSchema = z.object({
-  nama: z.string().min(2).max(120).optional(),
+  nama: z.string().trim().min(2).max(120).optional(),
   walletAddress: z
     .string()
-    .refine((v) => !v || ethers.isAddress(v), "Invalid wallet address")
+    .trim()
+    .refine((v) => !v || ethers.isAddress(v), "Alamat wallet Ethereum tidak valid")
+    .nullable()
     .optional(),
 });
 
@@ -94,7 +96,9 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
   if (!user) throw ApiError.notFound("User tidak ditemukan");
 
   if (data.nama !== undefined) user.nama = data.nama;
-  if (data.walletAddress !== undefined) user.walletAddress = data.walletAddress.toLowerCase();
+  if (data.walletAddress !== undefined) {
+    user.walletAddress = data.walletAddress ? data.walletAddress.toLowerCase() : null;
+  }
   await user.save();
 
   await recordAudit({

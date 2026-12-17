@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Save, PenLine, UploadCloud, Trash2, ImageIcon } from "lucide-react";
+import { Loader2, Save, PenLine, UploadCloud, Trash2, ImageIcon, Wallet } from "lucide-react";
+import { isAddress } from "ethers";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,13 +10,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { api, apiErrorMessage, getToken } from "@/lib/api";
 import { config } from "@/lib/config";
 import { useAuth } from "@/context/AuthContext";
-import { roleLabel } from "@/lib/utils";
+import { roleLabel, shortAddress } from "@/lib/utils";
 import type { AcademicSignature } from "@/types";
 import { toast } from "sonner";
 
 export function ProfilePage() {
   const { user, setUser } = useAuth();
   const [nama, setNama] = useState(user?.nama || "");
+  const [walletAddress, setWalletAddress] = useState(user?.walletAddress || "");
   const [saving, setSaving] = useState(false);
 
   // Signature state
@@ -67,15 +69,29 @@ export function ProfilePage() {
 
 
   useEffect(() => {
+    if (user) {
+      setNama(user.nama || "");
+      setWalletAddress(user.walletAddress || "");
+    }
+  }, [user]);
+
+  useEffect(() => {
     loadSignature();
   }, [loadSignature]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    const trimmedWallet = walletAddress.trim();
+    if (trimmedWallet && !isAddress(trimmedWallet)) {
+      toast.error("Alamat wallet Ethereum tidak valid (harus diawali 0x dan 42 karakter, atau kosongkan).");
+      return;
+    }
+
     setSaving(true);
     try {
       const { data } = await api.put("/auth/profile", {
-        nama,
+        nama: nama.trim(),
+        walletAddress: trimmedWallet || null,
       });
       setUser(data.user);
       toast.success("Profil diperbarui");
@@ -156,8 +172,29 @@ export function ProfilePage() {
               <Label>Email</Label>
               <Input value={user?.email} disabled />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="walletAddress" className="flex items-center gap-2">
+                <Wallet className="h-4 w-4 text-muted-foreground" /> Alamat Wallet (Opsional)
+              </Label>
+              <Input
+                id="walletAddress"
+                placeholder="0x…"
+                className="font-mono text-xs"
+                value={walletAddress}
+                onChange={(e) => setWalletAddress(e.target.value)}
+              />
+              {walletAddress.trim() && isAddress(walletAddress.trim()) ? (
+                <p className="text-xs text-muted-foreground">
+                  Tersimpan: <span className="font-mono">{shortAddress(walletAddress.trim())}</span>
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Isi atau ubah alamat wallet Ethereum (0x…) secara manual tanpa pop-up MetaMask.
+                </p>
+              )}
+            </div>
             <p className="text-sm text-muted-foreground">
-              Persetujuan dokumen dicatat atas akun Anda. Pencatatan blockchain diproses otomatis oleh server.
+              Persetujuan dokumen dicatat atas akun Anda. Pencatatan blockchain tetap diproses otomatis oleh server tanpa pop-up transaksi wallet.
             </p>
             <div className="flex justify-end">
               <Button type="submit" disabled={saving}>

@@ -16,7 +16,9 @@ export const createUserSchema = z.object({
   nim: z.string().trim().max(30).optional(),
   walletAddress: z
     .string()
-    .refine((v) => !v || ethers.isAddress(v), "Invalid wallet address")
+    .trim()
+    .refine((v) => !v || ethers.isAddress(v), "Alamat wallet Ethereum tidak valid")
+    .nullable()
     .optional(),
 });
 
@@ -29,7 +31,9 @@ export const updateUserSchema = z.object({
   nim: z.string().trim().max(30).optional(),
   walletAddress: z
     .string()
-    .refine((v) => !v || ethers.isAddress(v), "Invalid wallet address")
+    .trim()
+    .refine((v) => !v || ethers.isAddress(v), "Alamat wallet Ethereum tidak valid")
+    .nullable()
     .optional(),
 });
 
@@ -77,7 +81,9 @@ export const updateUser = asyncHandler(async (req: Request, res: Response) => {
   if (data.nama !== undefined) user.nama = data.nama;
   if (data.role !== undefined) user.role = data.role;
   if (data.password !== undefined) user.password = data.password;
-  if (data.walletAddress !== undefined) user.walletAddress = data.walletAddress.toLowerCase();
+  if (data.walletAddress !== undefined) {
+    user.walletAddress = data.walletAddress ? data.walletAddress.toLowerCase() : null;
+  }
   await user.save();
 
   await recordAudit({

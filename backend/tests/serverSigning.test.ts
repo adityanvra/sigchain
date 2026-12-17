@@ -95,6 +95,15 @@ test("server recording: API, PDF, identity, chain proof and retry", { timeout: 1
       assert.equal(applied.json.hash.length, 64);
       return { id, hash: applied.json.hash };
     }
+    assert.equal((await request("/auth/profile", token, { walletAddress: "not-an-address" }, "PUT")).status, 400);
+    const customWallet = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
+    const clearedProfile = await request("/auth/profile", token, { walletAddress: null }, "PUT");
+    assert.equal(clearedProfile.status, 200);
+    assert.equal(clearedProfile.json.user.walletAddress, null);
+    const updatedProfile = await request("/auth/profile", token, { walletAddress: ` ${ethers.getAddress(customWallet)} ` }, "PUT");
+    assert.equal(updatedProfile.status, 200);
+    assert.equal(updatedProfile.json.user.walletAddress, customWallet);
+    check("profile wallet can be edited or cleared without affecting server signing");
     const doc = await preparedDocument("server signing");
     check("four login combinations; all failures use the same generic message");
     check("upload -> visual signature -> final PDF/hash; draft cannot be anchored");

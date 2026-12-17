@@ -38,6 +38,6 @@ api.interceptors.response.use(
 );
 
 export function apiErrorMessage(err: unknown, fallback = "Terjadi kesalahan"): string {
-  const ax = err as AxiosError<{ message?: string }>;
-  return ax?.response?.data?.message || ax?.message || fallback;
+  const ax = err as AxiosError<{ message?: string; errors?: Array<{ message?: string }> }>;
+  return ax?.response?.data?.errors?.[0]?.message || ax?.response?.data?.message || ax?.message || fallback;
 }
