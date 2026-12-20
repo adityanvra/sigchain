@@ -124,5 +124,3 @@ export async function getPdfPageSizes(
   const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
   return pdfDoc.getPages().map((p) => p.getSize());
 }
-
-\n
