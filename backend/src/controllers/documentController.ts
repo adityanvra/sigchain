@@ -8,9 +8,9 @@ import { ApiError } from "../utils/ApiError";
 import { asyncHandler } from "../utils/asyncHandler";
 import { sha256Buffer } from "../services/hashService";
 import { recordAudit } from "../services/auditService";
-import { qrPngBuffer, qrDataUrl, verifyUrlFor } from "../services/qrService";
+import { qrPngBuffer, qrDataUrl } from "../services/qrService";
 import { blockchain } from "../services/blockchainService";
-import { applySignatureToPdf, addVerificationPage } from "../services/pdfService";
+import { applySignatureToPdf } from "../services/pdfService";
 import { Types } from "mongoose";
 import { env } from "../config/env";
 import { documentScope, canReadDocument, assertCurrentSigner } from "../services/documentAccess";
@@ -245,7 +245,8 @@ export const applySignature = asyncHandler(async (req: Request, res: Response) =
     throw ApiError.notFound("Berkas draft PDF tidak tersedia di server");
   }
 
-  // Preserve earlier signatures; append a verification QR only at the final stage.
+  // Preserve earlier signatures. Verification QR codes are displayed in the web app,
+  // so the signed PDF keeps only its original pages with the visual signatures.
   let signedPdfBuffer = await applySignatureToPdf({
     pdfBuffer: draftBuffer,
     signatureImageBuffer: sigRecord.imageData,
@@ -256,10 +257,6 @@ export const applySignature = asyncHandler(async (req: Request, res: Response) =
     width: params.width,
     height: params.height,
   }).catch(error => { throw ApiError.badRequest(error instanceof Error ? error.message : "PDF atau gambar tanda tangan tidak valid"); });
-  if (!doc.signingSteps.length || doc.currentStep === doc.signingSteps.length - 1) {
-    const verifyUrl = `${getFrontendBaseUrl(req)}/verify/${doc._id}`;
-    signedPdfBuffer = await addVerificationPage(signedPdfBuffer, await qrPngBuffer(verifyUrl), verifyUrl);
-  }
 
   // Hash the FINAL signed PDF
   const storedPdfBytes = signedPdfBuffer.length + (doc.draftFileData?.length || doc.fileData?.length || 0) + (doc.requestFileData?.length || 0);

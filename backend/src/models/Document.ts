@@ -34,7 +34,7 @@ export interface IDocument extends MongoDoc {
   // Draft PDF (always stored)
   draftFileData?: Buffer;
   requestFileData?: Buffer;
-  // Final PDF after visual signature + QR are embedded
+  // Final PDF after visual signatures are applied
   signedFileData?: Buffer;
   // Legacy / compat alias kept so old download routes still work
   fileData?: Buffer;
@@ -90,7 +90,7 @@ const documentSchema = new Schema<IDocument>(
     // Draft PDF — stored as binary in MongoDB
     draftFileData: { type: Buffer, select: false },
     requestFileData: { type: Buffer, select: false },
-    // Signed PDF final (after visual sig + QR applied)
+    // Signed PDF final (after visual signatures are applied)
     signedFileData: { type: Buffer, select: false },
     // Alias kept for any legacy code that still references fileData
     fileData: { type: Buffer, select: false },
