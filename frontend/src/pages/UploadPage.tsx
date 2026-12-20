@@ -168,7 +168,7 @@ export function UploadPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Upload Draft Dokumen</h1>
           <p className="text-sm text-muted-foreground">
-            Unggah PDF permohonan atau dokumen akademik. Setelah diunggah, buka detail untuk mengatur pemeriksa TU dan urutan penandatangan.
+            Unggah PDF permohonan (seperti Surat Keterangan Kuliah) atau dokumen akademik. Setelah diunggah, buka detail untuk mengatur pemeriksa (TU / Admin) dan urutan penandatangan.
           </p>
         </div>
         {fileEntries.length > 0 && (
@@ -220,8 +220,22 @@ export function UploadPage() {
           </CardContent>
         </Card>
 
-        {/* Global Batch Assignment Bar when files exist */}
-        {fileEntries.length > 0 && (
+        {/* Guidance for students vs batch assignment for staff/admin */}
+        {fileEntries.length > 0 && isStudent && (
+          <Card className="border-primary/20 bg-primary/5">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                <UserCheck className="h-4 w-4 text-primary" />
+                Pengajuan Mahasiswa ke TU atau Admin
+              </CardTitle>
+              <CardDescription>
+                Setelah draft PDF diunggah, Anda akan diarahkan ke halaman detail dokumen untuk mengisi jenis dokumen (misal <strong>Surat Keterangan Kuliah</strong>), memilih pemeriksa (<strong>TU atau Admin</strong>), dan menentukan pejabat penandatangan sebelum mengajukan.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        )}
+
+        {fileEntries.length > 0 && !isStudent && (
           <Card className="border-primary/20 bg-primary/5">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -238,7 +252,7 @@ export function UploadPage() {
                   Tugaskan Semua Berkas ke:
                 </Label>
                 <div className="min-w-[280px] flex-1">
-                  <Select disabled={isStudent}
+                  <Select
                     value={globalAssignee}
                     onValueChange={(val) => applyGlobalAssignee(val)}
                   >
@@ -313,37 +327,39 @@ export function UploadPage() {
                     </div>
 
                     {/* Metadata fields */}
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className={isStudent ? "space-y-1.5" : "grid gap-3 sm:grid-cols-2"}>
                       <div className="space-y-1.5">
                         <Label className="text-xs font-medium">Nama Dokumen</Label>
                         <Input
                           required
                           value={entry.namaDokumen}
                           onChange={(e) => updateEntry(entry.id, { namaDokumen: e.target.value })}
-                          placeholder="Nama dokumen resmi..."
+                          placeholder="Contoh: Surat Keterangan Kuliah"
                           className="h-9 text-sm"
                         />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-medium">Ditugaskan Kepada</Label>
-                        <Select disabled={isStudent}
-                          value={entry.assignedTo}
-                          onValueChange={(val) => updateEntry(entry.id, { assignedTo: val })}
-                        >
-                          <SelectTrigger className="h-9 text-sm">
-                            <SelectValue placeholder="Pilih Akademisi penandatangan" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="unassigned">-- Belum Ditugaskan --</SelectItem>
-                            {akademisiList.map((ak) => (
-                              <SelectItem key={ak._id} value={ak._id}>
-                                {ak.nama}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
+                      {!isStudent && (
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-medium">Ditugaskan Kepada</Label>
+                          <Select
+                            value={entry.assignedTo}
+                            onValueChange={(val) => updateEntry(entry.id, { assignedTo: val })}
+                          >
+                            <SelectTrigger className="h-9 text-sm">
+                              <SelectValue placeholder="Pilih Akademisi penandatangan" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="unassigned">-- Belum Ditugaskan --</SelectItem>
+                              {akademisiList.map((ak) => (
+                                <SelectItem key={ak._id} value={ak._id}>
+                                  {ak.nama}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">

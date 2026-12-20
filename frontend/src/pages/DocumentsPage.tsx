@@ -82,7 +82,11 @@ export function DocumentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Manajemen Dokumen</h1>
-          <p className="text-sm text-muted-foreground">Kelola, tinjau, dan tandatangani dokumen akademik.</p>
+          <p className="text-sm text-muted-foreground">
+            {user?.role === "mahasiswa"
+              ? "Kelola dan pantau pengajuan dokumen akademik Anda ke TU atau Admin."
+              : "Kelola, tinjau, dan tandatangani dokumen akademik."}
+          </p>
         </div>
         <Button asChild>
           <Link to="/upload">

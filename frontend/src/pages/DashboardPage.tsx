@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { formatDate } from "@/lib/utils";
 import type { DashboardStats } from "@/types";
 
@@ -41,6 +42,8 @@ const statCards = [
 ] as const;
 
 export function DashboardPage() {
+  const { user } = useAuth();
+  const isStudent = user?.role === "mahasiswa";
   const [data, setData] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -57,7 +60,9 @@ export function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
-            Ringkasan dokumen akademik dan aktivitas penandatanganan blockchain Anda.
+            {isStudent
+              ? "Ajukan dokumen akademik (seperti Surat Keterangan Kuliah) ke TU atau Admin dan pantau status pengesahannya."
+              : "Ringkasan dokumen akademik dan aktivitas penandatanganan blockchain Anda."}
           </p>
         </div>
         <div className="flex gap-2">
@@ -68,7 +73,7 @@ export function DashboardPage() {
           </Button>
           <Button asChild>
             <Link to="/upload">
-              <Upload className="mr-1.5 h-4 w-4" /> Upload Dokumen
+              <Upload className="mr-1.5 h-4 w-4" /> {isStudent ? "Ajukan Dokumen" : "Upload Dokumen"}
             </Link>
           </Button>
         </div>

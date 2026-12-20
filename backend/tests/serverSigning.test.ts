@@ -302,6 +302,17 @@ test("server recording: API, PDF, identity, chain proof and retry", { timeout: 1
     assert.equal((await request(`/documents/${multipleCapacities._id}/workflow`, student.token, capacityWorkflow, "PUT")).status, 200);
     assert.equal((await request(`/documents/${multipleCapacities._id}/workflow`, student.token, { ...capacityWorkflow, steps: [capacityWorkflow.steps[0], capacityWorkflow.steps[0]] }, "PUT")).status, 400);
     check("one personal account can hold distinct capacities; duplicate person/capacity is rejected");
+    const participants = await request("/users/participants", student.token);
+    assert.equal(participants.status, 200);
+    const adminReviewer = participants.json.reviewers.find((u: any) => u.role === "admin");
+    assert.ok(adminReviewer);
+    assert.ok(participants.json.reviewers.some((u: any) => u.role === "staff_administrasi"));
+    const adminReq = await uploadForStudent("Surat Keterangan Kuliah");
+    const adminWorkflow = { documentType: "Surat Keterangan Kuliah", reviewerId: adminReviewer._id, steps: [{ signerId: dean.user._id, capacity: "Dekan" }] };
+    assert.equal((await request(`/documents/${adminReq._id}/workflow`, student.token, adminWorkflow, "PUT")).status, 200);
+    assert.equal((await request(`/documents/${adminReq._id}/submit`, student.token, {})).status, 200);
+    assert.equal((await request(`/documents/${adminReq._id}/review`, admin, { decision: "approve" })).status, 200);
+    check("student can submit Surat Keterangan Kuliah to Admin as reviewer");
     const notified = await request("/notifications", student.token);
     assert.ok(notified.json.notifications.some((n: any) => n.message.includes("selesai disahkan")));
     if (notified.json.notifications.length) assert.equal((await request(`/notifications/${notified.json.notifications[0]._id}/read`, studentBToken, {}, "PUT")).status, 404);

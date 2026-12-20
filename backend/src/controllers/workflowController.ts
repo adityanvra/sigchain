@@ -62,8 +62,10 @@ export const submitDocument = asyncHandler(async (req, res) => {
   const doc = await owned(req);
   if (!["DRAFT", "UNSIGNED"].includes(doc.status) || !doc.signingSteps.length || !doc.reviewer) throw ApiError.badRequest("Lengkapi pemeriksa dan urutan penandatangan sebelum mengajukan dokumen");
   const updated = await transition(doc, { status: "SUBMITTED", reviewReason: "" });
+  const reviewerUser = await User.findById(doc.reviewer).select("role");
+  const targetLabel = reviewerUser?.role === "admin" ? "Admin" : "TU";
   await notifyDocument([doc.reviewer], doc._id as Types.ObjectId, `Periksa pengajuan ${doc.namaDokumen}`);
-  await recordAudit({ userId: req.user!.sub, action: "SUBMIT", aktivitas: `Mengajukan ${doc.namaDokumen} untuk pemeriksaan TU`, metadata: { documentId: String(doc._id), version: doc.version }, req });
+  await recordAudit({ userId: req.user!.sub, action: "SUBMIT", aktivitas: `Mengajukan ${doc.namaDokumen} untuk pemeriksaan ${targetLabel}`, metadata: { documentId: String(doc._id), version: doc.version, reviewerRole: reviewerUser?.role }, req });
   res.json({ success: true, document: updated });
 });
 export const reviewDocument = asyncHandler(async (req, res) => {
@@ -133,10 +135,10 @@ export async function approveIntermediateStep(doc: IDocument, req: Request) {
 export const prepareLetter = asyncHandler(async (req, res) => {
   const doc = await DocumentModel.findById(req.params.id).select("+draftFileData +requestFileData");
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
-  if (doc.status !== "SUBMITTED" || idOf(doc.reviewer) !== req.user!.sub) throw ApiError.forbidden("Hanya pemeriksa TU dapat menyiapkan surat keluaran sebelum persetujuan");
-  if (!req.file) throw ApiError.badRequest("Unggah PDF surat keluaran TU");
+  if (doc.status !== "SUBMITTED" || idOf(doc.reviewer) !== req.user!.sub) throw ApiError.forbidden("Hanya pemeriksa (TU / Admin) yang ditunjuk dapat menyiapkan surat keluaran sebelum persetujuan");
+  if (!req.file) throw ApiError.badRequest("Unggah PDF surat keluaran");
   const updated = await transition(doc, { requestFileData: doc.requestFileData || doc.draftFileData, draftFileData: req.file.buffer, fileData: undefined,
     hasRequestFile: true, fileName: req.file.originalname, mimeType: req.file.mimetype, fileSize: req.file.size });
-  await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `TU menyiapkan surat keluaran ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), version: doc.version }, req });
+  await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `${req.user!.role === "admin" ? "Admin" : "TU"} menyiapkan surat keluaran ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), version: doc.version }, req });
   res.json({ success: true, document: updated.toObject({ transform: (_doc, ret: any) => { delete ret.requestFileData; delete ret.draftFileData; delete ret.fileData; return ret; } }) });
 });
