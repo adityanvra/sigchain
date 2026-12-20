@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Search, Upload, Eye, UserCheck } from "lucide-react";
+import { FileText, Search, Upload, Eye, UserCheck, Send, Loader2, CheckCircle2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,10 +15,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/StatusBadge";
-import { api } from "@/lib/api";
+import { api, apiErrorMessage } from "@/lib/api";
 import { formatBytes, formatDate } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import type { DocumentItem, DocStatus, User } from "@/types";
+import { toast } from "sonner";
 
 type Filter = "ALL" | "SIGNED" | "PENDING_BLOCKCHAIN" | "DRAFT" | "ASSIGNED_ME" | "SUBMITTED" | "NEEDS_REVISION" | "REJECTED" | "PARTIALLY_SIGNED";
 
@@ -28,6 +29,7 @@ export function DocumentsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>("ALL");
   const [q, setQ] = useState("");
+  const [sendingId, setSendingId] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -55,6 +57,19 @@ export function DocumentsPage() {
       setDocs(list);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function sendToApplicant(doc: DocumentItem) {
+    setSendingId(doc._id);
+    try {
+      await api.post(`/documents/${doc._id}/send-to-applicant`);
+      toast.success("PDF final berhasil dikirim ke pengaju");
+      await load();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Gagal mengirim PDF final ke pengaju"));
+    } finally {
+      setSendingId(null);
     }
   }
 
@@ -212,6 +227,17 @@ export function DocumentsPage() {
                         <StatusBadge status={d.status} />
                       </TableCell>
                       <TableCell className="text-right">
+                        {user?.role === "admin" && d.status === "SIGNED" && !d.sentToApplicantAt && (
+                          <Button size="sm" onClick={() => sendToApplicant(d)} disabled={sendingId === d._id}>
+                            {sendingId === d._id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+                            Kirim ke Pengaju
+                          </Button>
+                        )}
+                        {user?.role === "admin" && d.sentToApplicantAt && (
+                          <span className="mr-2 inline-flex items-center gap-1 text-xs text-green-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Terkirim
+                          </span>
+                        )}
                         <Button asChild variant="ghost" size="sm">
                           <Link to={`/documents/${d._id}`}>
                             <Eye className="mr-1 h-3.5 w-3.5" /> Detail

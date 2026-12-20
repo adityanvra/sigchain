@@ -9,15 +9,18 @@ import {
   Upload,
   ShieldCheck,
   Hourglass,
+  Send,
+  Loader2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/StatusBadge";
-import { api } from "@/lib/api";
+import { api, apiErrorMessage } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate } from "@/lib/utils";
 import type { DashboardStats } from "@/types";
+import { toast } from "sonner";
 
 const statCards = [
   { key: "total", label: "Total Dokumen", icon: FileText, color: "text-primary bg-primary/10" },
@@ -46,6 +49,7 @@ export function DashboardPage() {
   const isStudent = user?.role === "mahasiswa";
   const [data, setData] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sendingId, setSendingId] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -53,6 +57,24 @@ export function DashboardPage() {
       .then(({ data }) => setData(data))
       .finally(() => setLoading(false));
   }, []);
+
+  async function sendToApplicant(documentId: string) {
+    setSendingId(documentId);
+    try {
+      const { data: result } = await api.post(`/documents/${documentId}/send-to-applicant`);
+      setData((current) => current ? {
+        ...current,
+        recentDocuments: current.recentDocuments.map((doc) => doc._id === documentId
+          ? { ...doc, sentToApplicantAt: result.sentToApplicantAt }
+          : doc),
+      } : current);
+      toast.success("PDF final berhasil dikirim ke pengaju");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Gagal mengirim PDF final ke pengaju"));
+    } finally {
+      setSendingId(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -114,22 +136,26 @@ export function DashboardPage() {
               [...Array(4)].map((_, i) => <Skeleton key={i} className="h-14 w-full" />)
             ) : data?.recentDocuments.length ? (
               data.recentDocuments.map((d) => (
-                <Link
-                  key={d._id}
-                  to={`/documents/${d._id}`}
-                  className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-accent/40"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <FileText className="h-4 w-4" />
+                <div key={d._id} className="flex items-center gap-2 rounded-lg border p-3 transition-colors hover:bg-accent/40">
+                  <Link to={`/documents/${d._id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{d.namaDokumen}</p>
+                        <p className="text-xs text-muted-foreground">{formatDate(d.createdAt)}</p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{d.namaDokumen}</p>
-                      <p className="text-xs text-muted-foreground">{formatDate(d.createdAt)}</p>
-                    </div>
-                  </div>
-                  <StatusBadge status={d.status} />
-                </Link>
+                    <StatusBadge status={d.status} />
+                  </Link>
+                  {user?.role === "admin" && d.status === "SIGNED" && !d.sentToApplicantAt && (
+                    <Button size="sm" onClick={() => sendToApplicant(d._id)} disabled={sendingId === d._id}>
+                      {sendingId === d._id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+                      Kirim ke Pengaju
+                    </Button>
+                  )}
+                </div>
               ))
             ) : (
               <EmptyHint />

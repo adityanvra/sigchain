@@ -9,6 +9,7 @@ import {
   downloadDocument,
   documentQrPng,
   deleteDocument,
+  sendSignedDocumentToApplicant,
 } from "../controllers/documentController";
 import { prepareSign, confirmSign } from "../controllers/signatureController";
 import { authenticate, authorize } from "../middleware/auth";
@@ -58,6 +59,7 @@ router.post("/:id/submit", submitDocument);
 router.post("/:id/review", reviewDocument);
 router.post("/:id/revise", uploadPdfMemory.single("file"), validateUploadedPdfs, reviseDocument);
 router.post("/:id/prepare-letter", uploadPdfMemory.single("file"), validateUploadedPdfs, prepareLetter);
+router.post("/:id/send-to-applicant", authorize("admin"), sendSignedDocumentToApplicant);
 router.get("/", listDocuments);
 router.get("/:id", getDocument);
 router.get("/:id/file", downloadDocument);

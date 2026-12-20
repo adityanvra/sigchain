@@ -63,6 +63,8 @@ export interface IDocument extends MongoDoc {
   supersededBy?: Types.ObjectId;
   documentType?: string;
   hasRequestFile?: boolean;
+  sentToApplicantAt?: Date | null;
+  sentToApplicantBy?: Types.ObjectId | null;
   signaturePosition?: SignaturePosition;
   status: DocStatus;
   createdAt: Date;
@@ -127,6 +129,8 @@ const documentSchema = new Schema<IDocument>(
     supersededBy: { type: Schema.Types.ObjectId, ref: "Document", default: null },
     documentType: { type: String, default: "Dokumen akademik", maxlength: 120 },
     hasRequestFile: { type: Boolean, default: false },
+    sentToApplicantAt: { type: Date, default: null },
+    sentToApplicantBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
 
     signaturePosition: { type: signaturePositionSchema, default: null },
 

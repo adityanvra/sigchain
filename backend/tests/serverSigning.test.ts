@@ -247,19 +247,26 @@ test("server recording: API, PDF, identity, chain proof and retry", { timeout: 1
         assert.equal(approved.json.document.status, "PARTIALLY_SIGNED");
         assert.equal((await blockchain.getRecord(finalWorkflowHash)).exists, false);
         assert.equal((await request(`/verify/document/${application._id}`)).json.outcome, "PENDING");
+        if (i === 0) assert.equal((await request(`/documents/${application._id}/send-to-applicant`, admin, {}, "POST")).status, 409);
       } else assert.equal(approved.json.document.status, "SIGNED");
     }
     const finalRecord = await request(`/documents/${application._id}`, student.token);
     assert.equal(finalRecord.json.signatures.length, 3);
     assert.ok(finalRecord.json.document.signingSteps.every((s: any) => s.status === "APPROVED"));
+    const withheldFile = await fetch(`${base}/documents/${application._id}/file`, { headers: { Authorization: `Bearer ${student.token}` } });
+    assert.equal(withheldFile.status, 403);
+    assert.equal((await request(`/documents/${application._id}/send-to-applicant`, tu.token, {}, "POST")).status, 403);
+    assert.equal((await request(`/documents/${application._id}/send-to-applicant`, admin, {}, "POST")).status, 200);
+    assert.equal((await request(`/documents/${application._id}/send-to-applicant`, admin, {}, "POST")).status, 409);
     const finalFile = await fetch(`${base}/documents/${application._id}/file`, { headers: { Authorization: `Bearer ${student.token}` } });
+    assert.equal(finalFile.status, 200);
     const multiBytes = Buffer.from(await finalFile.arrayBuffer());
     const multiPdf = await PDFDocument.load(multiBytes);
     const xobjects = multiPdf.getPage(0).node.Resources()!.lookup(PDFName.of("XObject"), PDFDict);
     assert.equal(xobjects.keys().length, 3);
     assert.equal(multiPdf.getPageCount(), 2);
     assert.ok(multiPdf.getPage(1).node.Resources()!.lookup(PDFName.of("XObject"), PDFDict).keys().length > 0);
-    check("three personal signers in order; previous signatures preserved; only final PDF anchored");
+    check("all signers must approve before admin sends final PDF; access unlocks once and final hash is anchored");
     const verifyModified = new FormData(); verifyModified.append("file", new Blob([Buffer.concat([multiBytes, Buffer.from("\n% edit")])], { type: "application/pdf" }), "changed.pdf"); verifyModified.append("documentId", application._id);
     const mismatch = await request("/verify", undefined, verifyModified);
     assert.equal(mismatch.json.outcome, "DIFFERENT"); assert.equal(mismatch.json.referenceHash, finalWorkflowHash);

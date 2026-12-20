@@ -51,6 +51,8 @@ export interface DocumentItem {
   reviewReason?: string;
   documentType?: string;
   hasRequestFile?: boolean;
+  sentToApplicantAt?: string | null;
+  sentToApplicantBy?: User | string | null;
   signaturePosition?: SignaturePosition | null;
   createdAt: string;
   updatedAt: string;

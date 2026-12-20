@@ -145,7 +145,7 @@ export const confirmSign = asyncHandler(async (req: Request, res: Response) => {
       timestamp: new Date(result.timestamp * 1000),
     } }, { upsert: true, new: true, runValidators: true });
     await doc.save();
-    await notifyDocument([doc.uploader, doc.reviewer?.toString()], doc._id as Types.ObjectId, `${doc.namaDokumen} selesai disahkan. PDF final dapat diunduh.`);
+    await notifyDocument([doc.uploader, doc.reviewer?.toString()], doc._id as Types.ObjectId, `${doc.namaDokumen} selesai disahkan dan menunggu admin mengirim PDF final kepada pengaju.`);
 
     await recordAudit({
       userId: req.user!.sub,

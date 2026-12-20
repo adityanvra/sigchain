@@ -18,6 +18,7 @@ import {
   Edit3,
   CheckCircle2,
   Clock,
+  Send,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export function DocumentDetailPage() {
   const [akademisiList, setAkademisiList] = useState<User[]>([]);
   const [selectedAssignee, setSelectedAssignee] = useState<string>("unassigned");
   const [savingAssign, setSavingAssign] = useState(false);
+  const [sendingToApplicant, setSendingToApplicant] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -126,6 +128,8 @@ export function DocumentDetailPage() {
       ["DRAFT", "UNSIGNED", "PENDING_BLOCKCHAIN"].includes(doc.status) && (user.role === "admin" || legacyAssigneeId === user._id || (!legacyAssigneeId && uploader?._id === user._id && user.role === "staff_akademik"))));
   const isPendingBlockchain = doc?.status === "PENDING_BLOCKCHAIN" || doc?.status === "PENDING_APPROVAL";
   const canAssign = user?.role !== "mahasiswa" && !hasWorkflow && doc?.status !== "SIGNED" && (user?.role === "admin" || user?.role === "staff_administrasi");
+  const isApplicant = Boolean(user?.role === "mahasiswa" && uploader?._id === user._id);
+  const awaitingApplicantDelivery = Boolean(isApplicant && doc?.status === "SIGNED" && !doc.sentToApplicantAt);
 
   async function handleAssignSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -174,12 +178,25 @@ export function DocumentDetailPage() {
     }
   }
 
+  async function handleSendToApplicant() {
+    setSendingToApplicant(true);
+    try {
+      await api.post(`/documents/${id}/send-to-applicant`);
+      toast.success("PDF final berhasil dikirim ke pengaju");
+      await load();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Gagal mengirim PDF final ke pengaju"));
+    } finally {
+      setSendingToApplicant(false);
+    }
+  }
+
   async function openPreview() {
     setPreviewOpen(true);
     setPreviewUrl(null);
     try {
       // Serve signed PDF if available, otherwise draft
-      const url = ["SIGNED", "PENDING_BLOCKCHAIN", "PENDING_APPROVAL", "PARTIALLY_SIGNED"].includes(doc?.status || "")
+      const url = !awaitingApplicantDelivery && ["SIGNED", "PENDING_BLOCKCHAIN", "PENDING_APPROVAL", "PARTIALLY_SIGNED"].includes(doc?.status || "")
         ? `${fileUrl}?t=${Date.now()}`
         : `${fileUrl}?type=draft&t=${Date.now()}`;
       const r = await fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } });
@@ -242,9 +259,16 @@ export function DocumentDetailPage() {
           </Button>
 
           {/* Download buttons */}
-          <Button variant="outline" onClick={() => downloadFile(["SIGNED", "PENDING_BLOCKCHAIN", "PENDING_APPROVAL", "PARTIALLY_SIGNED"].includes(doc.status) ? "signed" : "draft")}>
-            <Download className="mr-1.5 h-4 w-4" /> Unduh
+          <Button variant="outline" onClick={() => downloadFile(!awaitingApplicantDelivery && ["SIGNED", "PENDING_BLOCKCHAIN", "PENDING_APPROVAL", "PARTIALLY_SIGNED"].includes(doc.status) ? "signed" : "draft")}>
+            <Download className="mr-1.5 h-4 w-4" /> {awaitingApplicantDelivery ? "Unduh Draft" : "Unduh"}
           </Button>
+
+          {user?.role === "admin" && doc.status === "SIGNED" && !doc.sentToApplicantAt && (
+            <Button onClick={handleSendToApplicant} disabled={sendingToApplicant}>
+              {sendingToApplicant ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
+              Kirim ke Pengaju
+            </Button>
+          )}
 
           {/* Assign button */}
           {canAssign && (
@@ -299,6 +323,16 @@ export function DocumentDetailPage() {
         </div>
       )}
 
+      {awaitingApplicantDelivery && (
+        <div className="flex items-start gap-3 rounded-xl border border-blue-500/30 bg-blue-50 p-4 dark:bg-blue-950/20">
+          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+          <div>
+            <p className="text-sm font-semibold text-blue-800 dark:text-blue-400">Dokumen sudah ditandatangani</p>
+            <p className="mt-0.5 text-xs text-blue-700 dark:text-blue-500">PDF final akan tersedia setelah admin mengirimkannya kepada Anda.</p>
+          </div>
+        </div>
+      )}
+
       {doc.hasRequestFile && <Button variant="outline" onClick={() => downloadFile("request")}><Download className="mr-2 h-4 w-4" />Unduh Permohonan Awal</Button>}
       <DocumentWorkflow doc={doc} onChanged={load} />
 
@@ -325,6 +359,9 @@ export function DocumentDetailPage() {
                   <InfoRow label="Status">
                     <StatusBadge status={doc.status} />
                   </InfoRow>
+                  {doc.sentToApplicantAt && (
+                    <InfoRow label="Dikirim ke pengaju">{formatDate(doc.sentToApplicantAt)}</InfoRow>
+                  )}
                   <InfoRow label="Diunggah oleh">
                     {uploader?.nama} · {roleLabel[uploader?.role || ""]}
                   </InfoRow>

@@ -16,6 +16,7 @@ export type AuditAction =
   | "VERIFY"
   | "SIGNATURE_UPLOAD"
   | "SIGNATURE_DELETE"
+  | "SEND_TO_APPLICANT"
   | "USER_CREATE"
   | "USER_UPDATE"
   | "USER_DELETE"
@@ -52,6 +53,7 @@ const auditTrailSchema = new Schema<IAuditTrail>(
         "VERIFY",
         "SIGNATURE_UPLOAD",
         "SIGNATURE_DELETE",
+        "SEND_TO_APPLICANT",
         "USER_CREATE",
         "USER_UPDATE",
         "USER_DELETE",

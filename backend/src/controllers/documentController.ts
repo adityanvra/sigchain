@@ -422,6 +422,39 @@ export const listDocuments = asyncHandler(async (req: Request, res: Response) =>
 
 });
 
+// ---------------------------------------------------------------------------
+// Release the completed signed PDF to its applicant
+// ---------------------------------------------------------------------------
+export const sendSignedDocumentToApplicant = asyncHandler(async (req: Request, res: Response) => {
+  const doc = await DocumentModel.findById(req.params.id)
+    .select("+signedFileData +fileData status signingSteps currentStep workflowVersion uploader namaDokumen sentToApplicantAt supersededBy");
+  if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
+  if (req.user!.role !== "admin") throw ApiError.forbidden("Hanya admin yang dapat mengirim dokumen kepada pengaju");
+  if (doc.status !== "SIGNED") throw ApiError.conflict("Dokumen hanya dapat dikirim setelah seluruh proses penandatanganan selesai");
+  if (doc.signingSteps.some(step => step.status !== "APPROVED")) throw ApiError.conflict("Semua penandatangan harus menyelesaikan persetujuan sebelum dokumen dikirim");
+  if (!doc.signedFileData && !doc.fileData) throw ApiError.notFound("PDF final tidak tersedia di server");
+  if (doc.supersededBy) throw ApiError.conflict("Dokumen sudah memiliki versi pengganti");
+  if (doc.sentToApplicantAt) throw ApiError.conflict("PDF final sudah dikirim kepada pengaju");
+
+  const sentAt = new Date();
+  const result = await DocumentModel.updateOne(
+    { _id: doc._id, status: "SIGNED", workflowVersion: doc.workflowVersion ? doc.workflowVersion : { $in: [0, null] }, sentToApplicantAt: null, supersededBy: null },
+    { $set: { sentToApplicantAt: sentAt, sentToApplicantBy: req.user!.sub } }
+  );
+  if (!result.modifiedCount) throw ApiError.conflict("Dokumen berubah atau sudah dikirim; muat ulang halaman");
+
+  await notifyDocument([doc.uploader], doc._id as Types.ObjectId, `${doc.namaDokumen} telah dikirim oleh admin. PDF final sudah dapat diunduh.`);
+  await recordAudit({
+    userId: req.user!.sub,
+    action: "SEND_TO_APPLICANT",
+    aktivitas: `Mengirim PDF final "${doc.namaDokumen}" kepada pengaju`,
+    metadata: { documentId: String(doc._id), applicantId: String(doc.uploader), sentAt: sentAt.toISOString() },
+    req,
+  });
+
+  res.json({ success: true, sentToApplicantAt: sentAt });
+});
+
 function getFrontendBaseUrl(req: Request): string {
   if (process.env.FRONTEND_URL) return process.env.FRONTEND_URL.replace(/\/$/, "");
   const origin = req.headers.origin;
@@ -492,6 +525,12 @@ export const downloadDocument = asyncHandler(async (req: Request, res: Response)
 
   if (!isAllowed) {
     throw ApiError.forbidden("Anda tidak memiliki izin mengunduh berkas ini");
+  }
+
+  const isApplicant = String(doc.uploader) === req.user!.sub;
+  const requestsFinalFile = req.query.type !== "draft" && req.query.type !== "request";
+  if (req.user!.role === "mahasiswa" && isApplicant && doc.status === "SIGNED" && !doc.sentToApplicantAt && requestsFinalFile) {
+    throw ApiError.forbidden("PDF final belum dikirim oleh admin");
   }
 
   // Determine which version to serve
