@@ -210,6 +210,9 @@ export const applySignature = asyncHandler(async (req: Request, res: Response) =
   if (doc.signingSteps.length && !["READY_TO_SIGN", "PARTIALLY_SIGNED"].includes(doc.status)) {
     throw ApiError.conflict("Dokumen belum lolos pemeriksaan atau belum mendapat giliran tanda tangan");
   }
+  if (!doc.signingSteps.length && !["DRAFT", "UNSIGNED", "READY_TO_SIGN"].includes(doc.status)) {
+    throw ApiError.conflict("Dokumen belum siap ditandatangani");
+  }
   const params = applySignatureSchema.parse(req.body);
 
   // Find signature image
@@ -474,7 +477,8 @@ export const getDocument = asyncHandler(async (req: Request, res: Response) => {
     .populate("uploader", "nama email role walletAddress")
     .populate("assignedTo", "nama email role walletAddress")
     .populate("reviewer", "nama email role")
-    .populate("signingSteps.signer", "nama role jabatan unit");
+    .populate("signingSteps.signer", "nama role jabatan unit")
+    .populate("signingSteps.approvedBy", "nama role");
 
 
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");

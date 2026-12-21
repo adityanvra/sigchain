@@ -17,6 +17,7 @@ export interface SigningStep {
   position?: SignaturePosition;
   appliedAt?: Date;
   approvedAt?: Date;
+  approvedBy?: Types.ObjectId;
   hash?: string;
 }
 
@@ -119,7 +120,9 @@ const documentSchema = new Schema<IDocument>(
       capacity: { type: String, required: true, trim: true, maxlength: 120 },
       status: { type: String, enum: ["WAITING", "READY", "APPLIED", "APPROVED"], default: "WAITING" },
       position: { type: signaturePositionSchema, default: null },
-      appliedAt: Date, approvedAt: Date, hash: String,
+      appliedAt: Date, approvedAt: Date,
+      approvedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+      hash: String,
     }], default: [] },
     currentStep: { type: Number, default: 0 },
     workflowVersion: { type: Number, default: 0 },

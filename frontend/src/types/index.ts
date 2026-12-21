@@ -16,7 +16,7 @@ export interface User {
 
 export type DocStatus = "DRAFT" | "UNSIGNED" | "SUBMITTED" | "READY_TO_SIGN" | "PARTIALLY_SIGNED" | "PENDING_APPROVAL" | "NEEDS_REVISION" | "REJECTED" | "PENDING_BLOCKCHAIN" | "SIGNED";
 
-export interface SigningStep { signer: User | string; capacity: string; status: "WAITING" | "READY" | "APPLIED" | "APPROVED"; position?: SignaturePosition; approvedAt?: string; hash?: string; }
+export interface SigningStep { signer: User | string; capacity: string; status: "WAITING" | "READY" | "APPLIED" | "APPROVED"; position?: SignaturePosition; approvedAt?: string; approvedBy?: User | string; hash?: string; }
 
 export interface SignaturePosition {
   page: number;

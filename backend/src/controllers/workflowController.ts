@@ -40,7 +40,9 @@ export const configureWorkflow = asyncHandler(async (req, res) => {
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
   const isSuperAdmin = req.user!.role === "admin";
   const isUploader = idOf(doc.uploader) === req.user!.sub;
-  const isReviewer = doc.status === "SUBMITTED" && idOf(doc.reviewer) === req.user!.sub;
+  const isReviewer = doc.status === "SUBMITTED" && (
+    idOf(doc.reviewer) === req.user!.sub || req.user!.role === "staff_administrasi"
+  );
   if (doc.supersededBy) throw ApiError.conflict("Gunakan versi pengganti dokumen ini");
   if (!["DRAFT", "UNSIGNED"].includes(doc.status) && !(doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin))) {
     throw ApiError.conflict("Penandatangan hanya dapat diatur sebelum pemeriksaan selesai");
@@ -84,15 +86,17 @@ export const reviewDocument = asyncHandler(async (req, res) => {
   const doc = await DocumentModel.findById(req.params.id);
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
   const { decision, reason } = z.object({ decision: z.enum(["approve", "revise", "reject"]), reason: z.string().trim().max(2000).default("") }).parse(req.body);
-  const isReviewer = idOf(doc.reviewer) === req.user!.sub;
+  const isReviewer = doc.status === "SUBMITTED" && (
+    idOf(doc.reviewer) === req.user!.sub || ["admin", "staff_administrasi"].includes(req.user!.role)
+  );
   const isCurrent = idOf(doc.signingSteps[doc.currentStep]?.signer) === req.user!.sub;
   if (doc.status === "SUBMITTED" ? !isReviewer : !(isCurrent && ["READY_TO_SIGN", "PARTIALLY_SIGNED"].includes(doc.status))) throw ApiError.forbidden("Anda tidak memiliki giliran untuk memeriksa dokumen ini");
   if (decision === "approve" && doc.status !== "SUBMITTED") throw ApiError.badRequest("Persetujuan penandatangan dilakukan melalui editor tanda tangan");
   if (decision !== "approve" && !reason) throw ApiError.badRequest("Alasan penolakan atau perbaikan wajib diisi");
-  const steps = doc.signingSteps.map(s => ({ signer: s.signer, capacity: s.capacity, status: s.status, position: s.position, appliedAt: s.appliedAt, approvedAt: s.approvedAt, hash: s.hash }));
+  const steps = doc.signingSteps.map(s => ({ signer: s.signer, capacity: s.capacity, status: s.status, position: s.position, appliedAt: s.appliedAt, approvedAt: s.approvedAt, approvedBy: s.approvedBy, hash: s.hash }));
   if (decision === "approve" && steps.length) steps[0].status = "READY";
   const status = decision === "approve" ? "READY_TO_SIGN" : decision === "revise" ? "NEEDS_REVISION" : "REJECTED";
-  const nextSigner = steps[0]?.signer || doc.reviewer;
+  const nextSigner = steps[0]?.signer || new Types.ObjectId(req.user!.sub);
   const updated = await transition(doc, { status, reviewReason: reason, signingSteps: steps, ...(decision === "approve" ? { assignedTo: nextSigner } : {}) });
   await notifyDocument([doc.uploader, decision === "approve" ? nextSigner : undefined], doc._id as Types.ObjectId,
     decision === "approve" ? `${doc.namaDokumen} siap ditandatangani` : `${doc.namaDokumen}: ${decision === "revise" ? "perlu perbaikan" : "ditolak"}. ${reason}`);
@@ -130,9 +134,10 @@ export async function approveIntermediateStep(doc: IDocument, req: Request) {
     throw ApiError.conflict("Tahap tanda tangan belum siap disetujui");
   }
   const approvedAt = new Date();
-  const steps = doc.signingSteps.map(s => ({ signer: s.signer, capacity: s.capacity, status: s.status, position: s.position, appliedAt: s.appliedAt, approvedAt: s.approvedAt, hash: s.hash }));
+  const steps = doc.signingSteps.map(s => ({ signer: s.signer, capacity: s.capacity, status: s.status, position: s.position, appliedAt: s.appliedAt, approvedAt: s.approvedAt, approvedBy: s.approvedBy, hash: s.hash }));
   steps[doc.currentStep].status = "APPROVED";
   steps[doc.currentStep].approvedAt = approvedAt;
+  steps[doc.currentStep].approvedBy = new Types.ObjectId(req.user!.sub);
   steps[doc.currentStep + 1].status = "READY";
   const updated = await transition(doc, { signingSteps: steps, currentStep: doc.currentStep + 1, assignedTo: steps[doc.currentStep + 1].signer, status: "PARTIALLY_SIGNED" });
   const sig = await Signature.findOneAndUpdate({ documentId: doc._id, stepIndex: doc.currentStep }, { $set: {
@@ -148,7 +153,10 @@ export async function approveIntermediateStep(doc: IDocument, req: Request) {
 export const prepareLetter = asyncHandler(async (req, res) => {
   const doc = await DocumentModel.findById(req.params.id).select("+draftFileData +requestFileData");
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
-  if (doc.status !== "SUBMITTED" || idOf(doc.reviewer) !== req.user!.sub) throw ApiError.forbidden("Hanya pemeriksa (TU / Admin) yang ditunjuk dapat menyiapkan surat keluaran sebelum persetujuan");
+  const canReview = doc.status === "SUBMITTED" && (
+    idOf(doc.reviewer) === req.user!.sub || ["admin", "staff_administrasi"].includes(req.user!.role)
+  );
+  if (!canReview) throw ApiError.forbidden("Hanya Super Admin atau staf TU yang dapat menyiapkan surat keluaran sebelum persetujuan");
   if (!req.file) throw ApiError.badRequest("Unggah PDF surat keluaran");
   const updated = await transition(doc, { requestFileData: doc.requestFileData || doc.draftFileData, draftFileData: req.file.buffer, fileData: undefined,
     hasRequestFile: true, fileName: req.file.originalname, mimeType: req.file.mimetype, fileSize: req.file.size });

@@ -100,7 +100,13 @@ export const confirmSign = asyncHandler(async (req: Request, res: Response) => {
       purpose: "SIGCHAIN_SERVER_RECORDING", documentId: String(doc._id),
       documentHash: doc.hashDokumen, approvedBy: String(locked.approvalUserId),
       approvedAt: locked.approvalAt!.toISOString(),
-      approvals: doc.signingSteps.map((s, i) => ({ stepIndex: i, approvedBy: String(s.signer), capacity: s.capacity, hash: s.hash, approvedAt: i === doc.currentStep ? locked.approvalAt : s.approvedAt })),
+      approvals: doc.signingSteps.map((s, i) => ({
+        stepIndex: i,
+        approvedBy: String(i === doc.currentStep ? locked.approvalUserId : s.approvedBy || s.signer),
+        capacity: s.capacity,
+        hash: s.hash,
+        approvedAt: i === doc.currentStep ? locked.approvalAt : s.approvedAt,
+      })),
     });
     const result = await blockchain.storeServer(
       doc.hashDokumen, approvalMessage, locked.transactionHash || undefined,
@@ -120,6 +126,7 @@ export const confirmSign = asyncHandler(async (req: Request, res: Response) => {
     if (doc.signingSteps.length) {
       doc.signingSteps[doc.currentStep].status = "APPROVED";
       doc.signingSteps[doc.currentStep].approvedAt = locked.approvalAt;
+      doc.signingSteps[doc.currentStep].approvedBy = locked.approvalUserId;
     }
     doc.status = "SIGNED";
     doc.transactionHash = result.transactionHash;

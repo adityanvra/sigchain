@@ -38,7 +38,9 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
   const owner = user?._id === userId(doc.uploader) || user?.role === "admin";
   const draft = ["DRAFT", "UNSIGNED"].includes(doc.status) && !doc.supersededBy;
   const current = doc.signingSteps?.[doc.currentStep || 0];
-  const isReviewer = userId(doc.reviewer) === user?._id && doc.status === "SUBMITTED";
+  const isReviewer = doc.status === "SUBMITTED" && (
+    userId(doc.reviewer) === user?._id || user?.role === "admin" || user?.role === "staff_administrasi"
+  );
   const isSuperAdmin = user?.role === "admin";
   const canConfigureWorkflow = !doc.supersededBy && ((owner && draft) || (doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin)));
   const canReturn = isReviewer || (userId(current?.signer) === user?._id && ["READY_TO_SIGN", "PARTIALLY_SIGNED"].includes(doc.status));
@@ -96,7 +98,7 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
       {!!doc.signingSteps?.length && <ol className="space-y-2">
         {doc.signingSteps.map((s, i) => <li key={`${i}-${userId(s.signer)}`} className="rounded-lg border p-3 text-sm">
           <strong>{i + 1}. {typeof s.signer === "object" ? s.signer.nama : directory.signers.find(u => u._id === s.signer)?.nama || "Penandatangan"} — {s.capacity}</strong>
-          <p className="text-muted-foreground">{s.status === "APPROVED" ? `Disetujui ${formatDate(s.approvedAt)}` : s.status === "APPLIED" ? "Tanda tangan diterapkan, menunggu persetujuan" : s.status === "READY" ? "Giliran aktif" : "Menunggu giliran"}</p>
+          <p className="text-muted-foreground">{s.status === "APPROVED" ? `Disetujui ${formatDate(s.approvedAt)}${typeof s.approvedBy === "object" && s.approvedBy?._id !== userId(s.signer) ? ` oleh ${s.approvedBy.nama} sebagai pengganti` : ""}` : s.status === "APPLIED" ? "Tanda tangan diterapkan, menunggu persetujuan" : s.status === "READY" ? "Giliran aktif" : "Menunggu giliran"}</p>
         </li>)}
       </ol>}
       {canConfigureWorkflow && <div className="space-y-3 border-t pt-3">
