@@ -8,7 +8,7 @@ import mongoose, { Document as MongoDoc, Schema, Types } from "mongoose";
  *
  * Legacy status `UNSIGNED` is kept for backward-compat with existing records.
  */
-export type DocStatus = "DRAFT" | "UNSIGNED" | "SUBMITTED" | "READY_TO_SIGN" | "PARTIALLY_SIGNED" | "PENDING_APPROVAL" | "NEEDS_REVISION" | "REJECTED" | "PENDING_BLOCKCHAIN" | "SIGNED";
+export type DocStatus = "DRAFT" | "UNSIGNED" | "SUBMITTED" | "APPROVED_BY_TU" | "READY_TO_SIGN" | "PARTIALLY_SIGNED" | "PENDING_APPROVAL" | "NEEDS_REVISION" | "REJECTED" | "PENDING_BLOCKCHAIN" | "SIGNED";
 
 export interface SigningStep {
   signer: Types.ObjectId;
@@ -139,7 +139,7 @@ const documentSchema = new Schema<IDocument>(
 
     status: {
       type: String,
-      enum: ["DRAFT", "UNSIGNED", "SUBMITTED", "READY_TO_SIGN", "PARTIALLY_SIGNED", "PENDING_APPROVAL", "NEEDS_REVISION", "REJECTED", "PENDING_BLOCKCHAIN", "SIGNED"],
+      enum: ["DRAFT", "UNSIGNED", "SUBMITTED", "APPROVED_BY_TU", "READY_TO_SIGN", "PARTIALLY_SIGNED", "PENDING_APPROVAL", "NEEDS_REVISION", "REJECTED", "PENDING_BLOCKCHAIN", "SIGNED"],
       default: "DRAFT",
       index: true,
     },

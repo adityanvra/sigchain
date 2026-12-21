@@ -213,6 +213,9 @@ export const applySignature = asyncHandler(async (req: Request, res: Response) =
   if (!doc.signingSteps.length && !["DRAFT", "UNSIGNED", "READY_TO_SIGN"].includes(doc.status)) {
     throw ApiError.conflict("Dokumen belum siap ditandatangani");
   }
+  if (!doc.signingSteps.length && doc.hasRequestFile) {
+    throw ApiError.conflict("Tugaskan surat keluaran kepada akademisi sebelum menandatangani");
+  }
   const params = applySignatureSchema.parse(req.body);
 
   // Find signature image
@@ -406,7 +409,7 @@ export const listDocuments = asyncHandler(async (req: Request, res: Response) =>
   const { status, q } = req.query as { status?: string; q?: string };
   const filter: Record<string, unknown> = scopeFilter(req);
 
-  const validStatuses = ["DRAFT", "UNSIGNED", "SUBMITTED", "READY_TO_SIGN", "PARTIALLY_SIGNED", "PENDING_APPROVAL", "NEEDS_REVISION", "REJECTED", "PENDING_BLOCKCHAIN", "SIGNED"];
+  const validStatuses = ["DRAFT", "UNSIGNED", "SUBMITTED", "APPROVED_BY_TU", "READY_TO_SIGN", "PARTIALLY_SIGNED", "PENDING_APPROVAL", "NEEDS_REVISION", "REJECTED", "PENDING_BLOCKCHAIN", "SIGNED"];
   if (status && validStatuses.includes(status)) filter.status = status;
   if (q) filter.namaDokumen = { $regex: q, $options: "i" };
 

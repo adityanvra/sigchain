@@ -42,7 +42,12 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
     userId(doc.reviewer) === user?._id || user?.role === "admin" || user?.role === "staff_administrasi"
   );
   const isSuperAdmin = user?.role === "admin";
-  const canConfigureWorkflow = !doc.supersededBy && ((owner && draft) || (doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin)));
+  const canPrepareAfterApproval = doc.status === "APPROVED_BY_TU" && !doc.hashDokumen && doc.currentStep === 0 &&
+    !doc.signingSteps?.some(s => ["APPLIED", "APPROVED"].includes(s.status)) &&
+    (user?.role === "admin" || user?.role === "staff_administrasi");
+  const canRouteOutput = (canPrepareAfterApproval || (doc.status === "READY_TO_SIGN" && !doc.hashDokumen && doc.currentStep === 0 &&
+    !doc.signingSteps?.some(s => ["APPLIED", "APPROVED"].includes(s.status)) && (user?.role === "admin" || user?.role === "staff_administrasi"))) && Boolean(doc.hasRequestFile);
+  const canConfigureWorkflow = !doc.supersededBy && ((owner && draft) || (doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin)) || canRouteOutput);
   const canReturn = isReviewer || (userId(current?.signer) === user?._id && ["READY_TO_SIGN", "PARTIALLY_SIGNED"].includes(doc.status));
   const canRevise = owner && !doc.supersededBy && ["NEEDS_REVISION", "REJECTED", "SIGNED"].includes(doc.status);
   const selectedReviewer = directory.reviewers.find(u => u._id === reviewer)
@@ -112,12 +117,12 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
               </select>
             </label>
           : <p className="text-sm">Pemeriksa: <span className="font-medium">{selectedReviewer?.nama || "Admin / TU"}</span></p>}
-        <p className="text-xs text-muted-foreground">Penandatangan tambahan bersifat opsional. Jika tidak ditambahkan, pemeriksa TU / Admin melanjutkan pengesahan setelah pemeriksaan.</p>
+        <p className="text-xs text-muted-foreground">{canRouteOutput ? "Pilih minimal satu akademisi atau dosen. PDF hasil TU akan diteruskan sebagai draf tanda tangan dalam pengajuan yang sama." : draft ? "Penandatangan akademisi dapat dipilih sekarang atau ditentukan TU setelah PDF hasil diunggah." : "TU dapat mengatur penandatangan sebelum pemeriksaan disetujui. Setelah itu, PDF hasil TU dapat ditugaskan kepada akademisi."}</p>
         {steps.map((s, i) => <fieldset className="space-y-2 rounded-md border p-3" key={i}>
           <legend className="px-1 text-sm">Penandatangan {i + 1}</legend>
           <label className="block text-sm">Nama
             <select className="w-full rounded-md border bg-background p-2" value={s.signerId} onChange={e => replaceStep(i, { signerId: e.target.value, capacity: "" })}>
-              <option value="">Pilih orang</option>{directory.signers.map(u => <option key={u._id} value={u._id}>{u.nama} · {(u.jabatan || []).join(", ") || (u.role === "staff_administrasi" ? "TU" : "Penandatangan")}{u.unit ? ` · ${u.unit}` : ""}</option>)}
+              <option value="">Pilih orang</option>{directory.signers.filter(u => !canRouteOutput || u.role === "staff_akademik").map(u => <option key={u._id} value={u._id}>{u.nama} · {(u.jabatan || []).join(", ") || (u.role === "staff_administrasi" ? "TU" : "Penandatangan")}{u.unit ? ` · ${u.unit}` : ""}</option>)}
             </select>
           </label>
           <label className="block text-sm">Kapasitas pada dokumen
@@ -129,10 +134,10 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
         </fieldset>)}
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={steps.length >= 12} onClick={() => setSteps(old => [...old, { signerId: "", capacity: "" }])}>Tambah Penandatangan</Button>
-          <Button disabled={busy || !reviewer || steps.some(s => !s.signerId || !s.capacity)} onClick={() => action("workflow", { reviewerId: reviewer, documentType, steps }, "put")}>{draft ? "Simpan Alur" : "Simpan Penandatangan"}</Button>
+          <Button disabled={busy || !reviewer || (canRouteOutput && steps.length === 0) || steps.some(s => !s.signerId || !s.capacity)} onClick={() => action("workflow", { reviewerId: reviewer, documentType, steps }, "put")}>{canRouteOutput ? "Tugaskan ke Akademisi" : draft ? "Simpan Alur" : "Simpan Penandatangan"}</Button>
           {draft && <Button disabled={busy || !reviewer || steps.some(s => !s.signerId || !s.capacity)} onClick={submit}>Ajukan ke {reviewerTargetLabel}</Button>}
         </div>
-        <p className="text-xs text-muted-foreground">{draft ? "Pilih pemeriksa untuk langsung mengajukan. Tambahkan penandatangan dan kapasitas hanya jika dokumen memerlukan persetujuan tambahan." : "Pemeriksa dapat menambahkan atau mengubah penandatangan sebelum menyetujui pemeriksaan."}</p>
+        <p className="text-xs text-muted-foreground">{draft ? "Pilih pemeriksa untuk langsung mengajukan. Penandatangan akademisi dapat ditentukan sekarang atau setelah TU mengunggah PDF hasil." : "TU dapat mengatur penandatangan sebelum pemeriksaan disetujui, atau mengunggah PDF hasil lalu menugaskannya ke akademisi."}</p>
       </div>}
       {canReturn && <div className="space-y-3 border-t pt-3">
         {isReviewer && <p className="text-sm">Periksa dokumen lewat Preview. Bila TU / Admin menyusun surat keluaran, unggah PDF surat sebelum menyetujui.</p>}
@@ -143,11 +148,11 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
           <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => action("review", { decision: "reject", reason })}>Tolak Pengajuan</Button>
         </div>
       </div>}
-      {(isReviewer || canRevise) && <div className="space-y-2 border-t pt-3">
-        <label className="block text-sm">{isReviewer ? "PDF surat keluaran TU / Admin (opsional)" : "PDF versi perbaikan"}<Input type="file" accept="application/pdf" onChange={e => setFile(e.target.files?.[0] || null)} /></label>
-        {isReviewer && <p className="text-xs text-muted-foreground">Unggah jika TU / Admin membuat surat resmi sebagai hasil permohonan. PDF permohonan awal tetap disimpan terpisah; kosongkan jika tidak perlu membuat surat keluaran baru.</p>}
-        <Button variant="outline" disabled={busy || !file} onClick={() => upload(isReviewer ? "prepare-letter" : "revise")}>{isReviewer ? "Simpan Surat Keluaran" : "Buat Versi Baru"}</Button>
-        {!isReviewer && <p className="text-xs text-muted-foreground">Versi lama tetap tersedia. Versi baru harus diajukan dan ditandatangani ulang.</p>}
+      {(canPrepareAfterApproval || canRevise) && <div className="space-y-2 border-t pt-3">
+        <label className="block text-sm">{canPrepareAfterApproval ? "PDF hasil TU / surat keluaran untuk ditandatangani akademisi" : "PDF versi perbaikan"}<Input type="file" accept="application/pdf" onChange={e => setFile(e.target.files?.[0] || null)} /></label>
+        {canPrepareAfterApproval && <p className="text-xs text-muted-foreground">Unggah setelah menyetujui pemeriksaan TU. PDF permohonan awal tetap tersimpan; setelah unggah, tugaskan PDF hasil ini ke akademisi pada pengajuan yang sama.</p>}
+        <Button variant="outline" disabled={busy || !file} onClick={() => upload(canPrepareAfterApproval ? "prepare-letter" : "revise")}>{canPrepareAfterApproval ? (doc.hasRequestFile ? "Ganti PDF Hasil TU" : "Unggah PDF Hasil TU") : "Buat Versi Baru"}</Button>
+        {canRevise && <p className="text-xs text-muted-foreground">Versi lama tetap tersedia. Versi baru harus diajukan dan ditandatangani ulang.</p>}
       </div>}
     </CardContent>
   </Card>;

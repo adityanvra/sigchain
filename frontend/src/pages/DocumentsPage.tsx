@@ -21,7 +21,7 @@ import { useAuth } from "@/context/AuthContext";
 import type { DocumentItem, DocStatus, User } from "@/types";
 import { toast } from "sonner";
 
-type Filter = "ALL" | "SIGNED" | "PENDING_BLOCKCHAIN" | "DRAFT" | "ASSIGNED_ME" | "SUBMITTED" | "NEEDS_REVISION" | "REJECTED" | "PARTIALLY_SIGNED";
+type Filter = "ALL" | "SIGNED" | "PENDING_BLOCKCHAIN" | "DRAFT" | "ASSIGNED_ME" | "SUBMITTED" | "APPROVED_BY_TU" | "NEEDS_REVISION" | "REJECTED" | "PARTIALLY_SIGNED";
 
 export function DocumentsPage() {
   const { user } = useAuth();
@@ -36,7 +36,7 @@ export function DocumentsPage() {
     try {
       const params: Record<string, string> = {};
       const statusMap: Partial<Record<Filter, DocStatus>> = {
-        SUBMITTED: "SUBMITTED", NEEDS_REVISION: "NEEDS_REVISION", REJECTED: "REJECTED", PARTIALLY_SIGNED: "PARTIALLY_SIGNED",
+        SUBMITTED: "SUBMITTED", APPROVED_BY_TU: "APPROVED_BY_TU", NEEDS_REVISION: "NEEDS_REVISION", REJECTED: "REJECTED", PARTIALLY_SIGNED: "PARTIALLY_SIGNED",
         SIGNED: "SIGNED",
         PENDING_BLOCKCHAIN: "PENDING_BLOCKCHAIN",
         DRAFT: "DRAFT",
@@ -84,6 +84,7 @@ export function DocumentsPage() {
   const filterButtons: { key: Filter; label: string }[] = [
     { key: "ALL", label: user?.role === "mahasiswa" ? "Pengajuan Saya" : "Semua" },
     { key: "SUBMITTED", label: "Diajukan" },
+    { key: "APPROVED_BY_TU", label: "Disetujui TU" },
     { key: "NEEDS_REVISION", label: "Perlu Perbaikan" },
     { key: "PARTIALLY_SIGNED", label: "Dalam Persetujuan" },
     { key: "REJECTED", label: "Ditolak" },

@@ -125,7 +125,7 @@ export function DocumentDetailPage() {
   const legacyAssigneeId = typeof doc?.assignedTo === "object" ? doc.assignedTo?._id : doc?.assignedTo;
   const canSign = Boolean(user && user.role !== "mahasiswa" && doc && !doc.supersededBy &&
     (hasWorkflow ? (user.role === "admin" || activeSignerId === user._id) && ["READY_TO_SIGN", "PARTIALLY_SIGNED", "PENDING_APPROVAL", "PENDING_BLOCKCHAIN"].includes(doc.status) :
-      ["DRAFT", "UNSIGNED", "READY_TO_SIGN", "PENDING_BLOCKCHAIN"].includes(doc.status) && (user.role === "admin" || legacyAssigneeId === user._id || (!legacyAssigneeId && uploader?._id === user._id && user.role === "staff_akademik"))));
+      !doc.hasRequestFile && ["DRAFT", "UNSIGNED", "READY_TO_SIGN", "PENDING_BLOCKCHAIN"].includes(doc.status) && (user.role === "admin" || legacyAssigneeId === user._id || (!legacyAssigneeId && uploader?._id === user._id && user.role === "staff_akademik"))));
   const isPendingBlockchain = doc?.status === "PENDING_BLOCKCHAIN" || doc?.status === "PENDING_APPROVAL";
   const canAssign = user?.role !== "mahasiswa" && !hasWorkflow && !doc?.reviewer && doc?.status !== "SIGNED" && (user?.role === "admin" || user?.role === "staff_administrasi");
   const canDelete = Boolean(doc && user && !doc.supersededBy && !doc.previousVersionId &&

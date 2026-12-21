@@ -43,14 +43,18 @@ export const configureWorkflow = asyncHandler(async (req, res) => {
   const isReviewer = doc.status === "SUBMITTED" && (
     idOf(doc.reviewer) === req.user!.sub || req.user!.role === "staff_administrasi"
   );
+  const canRouteOutput = ["APPROVED_BY_TU", "READY_TO_SIGN"].includes(doc.status) && doc.hasRequestFile && !doc.hashDokumen &&
+    doc.currentStep === 0 && !doc.signingSteps.some(s => ["APPLIED", "APPROVED"].includes(s.status)) &&
+    ["admin", "staff_administrasi"].includes(req.user!.role);
   if (doc.supersededBy) throw ApiError.conflict("Gunakan versi pengganti dokumen ini");
-  if (!["DRAFT", "UNSIGNED"].includes(doc.status) && !(doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin))) {
-    throw ApiError.conflict("Penandatangan hanya dapat diatur sebelum pemeriksaan selesai");
+  if (!["DRAFT", "UNSIGNED"].includes(doc.status) && !(doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin)) && !canRouteOutput) {
+    throw ApiError.conflict("Alur penandatangan hanya dapat diatur sebelum tanda tangan pertama diterapkan");
   }
-  if (!isSuperAdmin && !isUploader && !isReviewer) throw ApiError.forbidden("Hanya pemohon, pemeriksa yang ditunjuk, atau super admin dapat mengatur penandatangan");
+  if (!isSuperAdmin && !isUploader && !isReviewer && !canRouteOutput) throw ApiError.forbidden("Hanya pemohon, pemeriksa TU, atau super admin dapat mengatur penandatangan");
   const data = z.object({ documentType: z.string().trim().min(2).max(120), reviewerId: id,
     steps: z.array(z.object({ signerId: id, capacity: z.string().trim().min(2).max(120) })).max(12) }).parse(req.body);
-  if (isReviewer && !isSuperAdmin && data.reviewerId !== idOf(doc.reviewer)) throw ApiError.forbidden("Pemeriksa tidak dapat mengubah penugasan pemeriksa dokumen");
+  if (canRouteOutput && data.steps.length === 0) throw ApiError.badRequest("Pilih minimal satu akademisi untuk menerima surat keluaran TU");
+  if ((isReviewer || canRouteOutput) && !isSuperAdmin && data.reviewerId !== idOf(doc.reviewer)) throw ApiError.forbidden("Pemeriksa tidak dapat mengubah penugasan pemeriksa dokumen");
   const reviewer = await User.findById(data.reviewerId);
   if (!reviewer || !["admin", "staff_administrasi"].includes(reviewer.role)) throw ApiError.badRequest("Pemeriksa harus admin atau staf TU");
   const distinct = new Set<string>();
@@ -60,15 +64,22 @@ export const configureWorkflow = asyncHandler(async (req, res) => {
     if (!signer || !["staff_akademik", "staff_administrasi"].includes(signer.role) || !capacitiesFor(signer).includes(step.capacity)) {
       throw ApiError.badRequest("Orang atau kapasitas penandatangan tidak sesuai daftar pejabat");
     }
+    if (canRouteOutput && signer.role !== "staff_akademik") throw ApiError.badRequest("Surat keluaran TU harus ditugaskan kepada akademisi atau dosen");
     const key = `${step.signerId}:${step.capacity}`;
     if (distinct.has(key)) throw ApiError.badRequest("Orang dan kapasitas yang sama tidak boleh diulang");
     distinct.add(key);
     steps.push({ signer: new Types.ObjectId(step.signerId), capacity: step.capacity, status: "WAITING" });
   }
-  const updated = await transition(doc, { documentType: data.documentType, reviewer: reviewer._id, signingSteps: steps, currentStep: 0, assignedTo: steps[0]?.signer || reviewer._id });
+  if (canRouteOutput) steps[0].status = "READY";
+  const updated = await transition(doc, {
+    documentType: data.documentType, reviewer: reviewer._id, signingSteps: steps, currentStep: 0,
+    assignedTo: steps[0]?.signer || reviewer._id,
+    ...(canRouteOutput ? { status: "READY_TO_SIGN" } : {}),
+  });
   if (doc.status === "SUBMITTED" && isSuperAdmin && idOf(doc.reviewer) !== String(reviewer._id)) {
     await notifyDocument([reviewer._id], doc._id as Types.ObjectId, `Periksa pengajuan ${doc.namaDokumen}`);
   }
+  if (canRouteOutput) await notifyDocument([steps[0].signer], doc._id as Types.ObjectId, `Surat keluaran TU untuk ${doc.namaDokumen} siap ditandatangani`);
   await recordAudit({ userId: req.user!.sub, action: "WORKFLOW", aktivitas: `Mengatur alur ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), steps: data.steps, reviewerId: data.reviewerId }, req });
   res.json({ success: true, document: updated });
 });
@@ -94,12 +105,11 @@ export const reviewDocument = asyncHandler(async (req, res) => {
   if (decision === "approve" && doc.status !== "SUBMITTED") throw ApiError.badRequest("Persetujuan penandatangan dilakukan melalui editor tanda tangan");
   if (decision !== "approve" && !reason) throw ApiError.badRequest("Alasan penolakan atau perbaikan wajib diisi");
   const steps = doc.signingSteps.map(s => ({ signer: s.signer, capacity: s.capacity, status: s.status, position: s.position, appliedAt: s.appliedAt, approvedAt: s.approvedAt, approvedBy: s.approvedBy, hash: s.hash }));
-  if (decision === "approve" && steps.length) steps[0].status = "READY";
-  const status = decision === "approve" ? "READY_TO_SIGN" : decision === "revise" ? "NEEDS_REVISION" : "REJECTED";
-  const nextSigner = steps[0]?.signer || new Types.ObjectId(req.user!.sub);
+  const status = decision === "approve" ? "APPROVED_BY_TU" : decision === "revise" ? "NEEDS_REVISION" : "REJECTED";
+  const nextSigner = new Types.ObjectId(req.user!.sub);
   const updated = await transition(doc, { status, reviewReason: reason, signingSteps: steps, ...(decision === "approve" ? { assignedTo: nextSigner } : {}) });
   await notifyDocument([doc.uploader, decision === "approve" ? nextSigner : undefined], doc._id as Types.ObjectId,
-    decision === "approve" ? `${doc.namaDokumen} siap ditandatangani` : `${doc.namaDokumen}: ${decision === "revise" ? "perlu perbaikan" : "ditolak"}. ${reason}`);
+    decision === "approve" ? `${doc.namaDokumen} disetujui TU; menunggu PDF hasil TU untuk ditugaskan ke akademisi` : `${doc.namaDokumen}: ${decision === "revise" ? "perlu perbaikan" : "ditolak"}. ${reason}`);
   await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `Pemeriksaan ${doc.namaDokumen}: ${status}`, metadata: { documentId: String(doc._id), decision, reason, version: doc.version }, req });
   res.json({ success: true, document: updated });
 });
@@ -153,13 +163,14 @@ export async function approveIntermediateStep(doc: IDocument, req: Request) {
 export const prepareLetter = asyncHandler(async (req, res) => {
   const doc = await DocumentModel.findById(req.params.id).select("+draftFileData +requestFileData");
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
-  const canReview = doc.status === "SUBMITTED" && (
-    idOf(doc.reviewer) === req.user!.sub || ["admin", "staff_administrasi"].includes(req.user!.role)
-  );
-  if (!canReview) throw ApiError.forbidden("Hanya Super Admin atau staf TU yang dapat menyiapkan surat keluaran sebelum persetujuan");
+  const canPrepareAfterApproval = doc.status === "APPROVED_BY_TU" && !doc.hashDokumen && doc.currentStep === 0 &&
+    !doc.signingSteps.some(s => ["APPLIED", "APPROVED"].includes(s.status)) &&
+    ["admin", "staff_administrasi"].includes(req.user!.role);
+  if (!canPrepareAfterApproval) throw ApiError.forbidden("Super Admin atau staf TU dapat mengunggah surat keluaran setelah menyetujui pemeriksaan TU");
   if (!req.file) throw ApiError.badRequest("Unggah PDF surat keluaran");
   const updated = await transition(doc, { requestFileData: doc.requestFileData || doc.draftFileData, draftFileData: req.file.buffer, fileData: undefined,
     hasRequestFile: true, fileName: req.file.originalname, mimeType: req.file.mimetype, fileSize: req.file.size });
-  await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `${req.user!.role === "admin" ? "Super Admin" : "Admin / TU"} menyiapkan surat keluaran ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), version: doc.version }, req });
+  await notifyDocument([doc.uploader], doc._id as Types.ObjectId, `Surat keluaran TU untuk ${doc.namaDokumen} telah diunggah; menunggu penugasan ke akademisi`);
+  await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `${req.user!.role === "admin" ? "Super Admin" : "Admin / TU"} mengunggah surat keluaran setelah persetujuan TU untuk ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), version: doc.version }, req });
   res.json({ success: true, document: updated.toObject({ transform: (_doc, ret: any) => { delete ret.requestFileData; delete ret.draftFileData; delete ret.fileData; return ret; } }) });
 });
