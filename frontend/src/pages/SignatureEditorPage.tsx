@@ -266,10 +266,10 @@ export function SignatureEditorPage() {
       // Send EXACT unscaled native PDF points to backend
       const { data } = await api.post(`/documents/${id}/apply-signature`, {
         page: currentPage - 1,   // 0-indexed for backend
-        x: Math.round(placement.x),
-        y: Math.round(placement.y),
-        width: Math.round(placement.width),
-        height: Math.round(placement.height),
+        x: placement.x,
+        y: placement.y,
+        width: placement.width,
+        height: placement.height,
       });
       setResultHash(data.hash);
       setDoc(data.document);

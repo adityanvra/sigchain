@@ -92,14 +92,21 @@ export async function applySignatureToPdf(params: ApplySignatureParams): Promise
     sigImage = await pdfDoc.embedJpg(dedicatedSig);
   }
 
-  // Convert from top-origin (screen) to bottom-origin (PDF)
-  const pdfY = pageHeight - y - height;
+  // Match the editor's object-contain preview: preserve the signature's natural
+  // aspect ratio and center it inside the selected placement box.
+  const fitScale = Math.min(width / sigImage.width, height / sigImage.height);
+  const drawWidth = sigImage.width * fitScale;
+  const drawHeight = sigImage.height * fitScale;
+
+  // Convert from top-origin (screen) to bottom-origin (PDF), including the
+  // centering offsets used by object-contain in the editor.
+  const pdfY = pageHeight - y - height + (height - drawHeight) / 2;
 
   targetPage.drawImage(sigImage, {
-    x,
+    x: x + (width - drawWidth) / 2,
     y: pdfY,
-    width,
-    height,
+    width: drawWidth,
+    height: drawHeight,
     opacity: 1,
   });
 
