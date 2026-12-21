@@ -39,7 +39,7 @@ export const configureWorkflow = asyncHandler(async (req, res) => {
   const doc = await owned(req);
   if (!["DRAFT", "UNSIGNED"].includes(doc.status)) throw ApiError.conflict("Alur hanya dapat diatur sebelum pengajuan dikirim");
   const data = z.object({ documentType: z.string().trim().min(2).max(120), reviewerId: id,
-    steps: z.array(z.object({ signerId: id, capacity: z.string().trim().min(2).max(120) })).min(1).max(12) }).parse(req.body);
+    steps: z.array(z.object({ signerId: id, capacity: z.string().trim().min(2).max(120) })).max(12) }).parse(req.body);
   const reviewer = await User.findById(data.reviewerId);
   if (!reviewer || !["admin", "staff_administrasi"].includes(reviewer.role)) throw ApiError.badRequest("Pemeriksa harus admin atau staf TU");
   const distinct = new Set<string>();
@@ -54,13 +54,13 @@ export const configureWorkflow = asyncHandler(async (req, res) => {
     distinct.add(key);
     steps.push({ signer: new Types.ObjectId(step.signerId), capacity: step.capacity, status: "WAITING" });
   }
-  const updated = await transition(doc, { documentType: data.documentType, reviewer: reviewer._id, signingSteps: steps, currentStep: 0, assignedTo: steps[0].signer });
+  const updated = await transition(doc, { documentType: data.documentType, reviewer: reviewer._id, signingSteps: steps, currentStep: 0, assignedTo: steps[0]?.signer || reviewer._id });
   await recordAudit({ userId: req.user!.sub, action: "WORKFLOW", aktivitas: `Mengatur alur ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), steps: data.steps, reviewerId: data.reviewerId }, req });
   res.json({ success: true, document: updated });
 });
 export const submitDocument = asyncHandler(async (req, res) => {
   const doc = await owned(req);
-  if (!["DRAFT", "UNSIGNED"].includes(doc.status) || !doc.signingSteps.length || !doc.reviewer) throw ApiError.badRequest("Lengkapi pemeriksa dan urutan penandatangan sebelum mengajukan dokumen");
+  if (!["DRAFT", "UNSIGNED"].includes(doc.status) || !doc.reviewer) throw ApiError.badRequest("Pilih pemeriksa TU / Admin sebelum mengajukan dokumen");
   const updated = await transition(doc, { status: "SUBMITTED", reviewReason: "" });
   const reviewerUser = await User.findById(doc.reviewer).select("role");
   const targetLabel = reviewerUser?.role === "admin" ? "Admin" : "TU";
@@ -78,10 +78,11 @@ export const reviewDocument = asyncHandler(async (req, res) => {
   if (decision === "approve" && doc.status !== "SUBMITTED") throw ApiError.badRequest("Persetujuan penandatangan dilakukan melalui editor tanda tangan");
   if (decision !== "approve" && !reason) throw ApiError.badRequest("Alasan penolakan atau perbaikan wajib diisi");
   const steps = doc.signingSteps.map(s => ({ signer: s.signer, capacity: s.capacity, status: s.status, position: s.position, appliedAt: s.appliedAt, approvedAt: s.approvedAt, hash: s.hash }));
-  if (decision === "approve") steps[0].status = "READY";
+  if (decision === "approve" && steps.length) steps[0].status = "READY";
   const status = decision === "approve" ? "READY_TO_SIGN" : decision === "revise" ? "NEEDS_REVISION" : "REJECTED";
-  const updated = await transition(doc, { status, reviewReason: reason, signingSteps: steps });
-  await notifyDocument([doc.uploader, decision === "approve" ? steps[0].signer : undefined], doc._id as Types.ObjectId,
+  const nextSigner = steps[0]?.signer || doc.reviewer;
+  const updated = await transition(doc, { status, reviewReason: reason, signingSteps: steps, ...(decision === "approve" ? { assignedTo: nextSigner } : {}) });
+  await notifyDocument([doc.uploader, decision === "approve" ? nextSigner : undefined], doc._id as Types.ObjectId,
     decision === "approve" ? `${doc.namaDokumen} siap ditandatangani` : `${doc.namaDokumen}: ${decision === "revise" ? "perlu perbaikan" : "ditolak"}. ${reason}`);
   await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `Pemeriksaan ${doc.namaDokumen}: ${status}`, metadata: { documentId: String(doc._id), decision, reason, version: doc.version }, req });
   res.json({ success: true, document: updated });

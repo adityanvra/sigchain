@@ -27,8 +27,11 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
     return () => { active = false; };
   }, []);
   useEffect(() => {
-    setSteps((doc.signingSteps || []).map(s => ({ signerId: userId(s.signer) || "", capacity: s.capacity })));
-    setReviewer(userId(doc.reviewer) || "");
+    const reviewerId = userId(doc.reviewer) || "";
+    setSteps((doc.signingSteps || [])
+      .filter(s => !(reviewerId && userId(s.signer) === reviewerId && s.capacity === "Penandatangan" && s.status === "WAITING"))
+      .map(s => ({ signerId: userId(s.signer) || "", capacity: s.capacity })));
+    setReviewer(reviewerId);
     setDocumentType(doc.documentType || "Dokumen akademik");
     setFile(null);
   }, [doc]);
@@ -54,6 +57,18 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
       if (path === "revise") navigate(`/documents/${data.document._id}`);
       await onChanged();
     } catch (err) { toast.error(apiErrorMessage(err, "Pengajuan gagal diperbarui")); }
+    finally { setBusy(false); }
+  }
+  async function submit() {
+    setBusy(true);
+    try {
+      if (unsavedWorkflow) {
+        await api.put(`/documents/${doc._id}/workflow`, { reviewerId: reviewer, documentType, steps });
+      }
+      await api.post(`/documents/${doc._id}/submit`, {});
+      toast.success(`Dokumen diajukan ke ${reviewerTargetLabel}`);
+      await onChanged();
+    } catch (err) { toast.error(apiErrorMessage(err, "Pengajuan gagal dikirim")); }
     finally { setBusy(false); }
   }
   function upload(path: "revise" | "prepare-letter") {
@@ -89,6 +104,7 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
             <option value="">Pilih pemeriksa (TU atau Admin)</option>{directory.reviewers.map(u => <option key={u._id} value={u._id}>{u.nama} · {u.role === "admin" ? "Admin" : "TU"}{u.unit ? ` (${u.unit})` : ""}</option>)}
           </select>
         </label>
+        <p className="text-xs text-muted-foreground">Penandatangan tambahan bersifat opsional. Jika tidak ditambahkan, pemeriksa TU / Admin melanjutkan pengesahan setelah pemeriksaan.</p>
         {steps.map((s, i) => <fieldset className="space-y-2 rounded-md border p-3" key={i}>
           <legend className="px-1 text-sm">Penandatangan {i + 1}</legend>
           <label className="block text-sm">Nama
@@ -105,10 +121,10 @@ export function DocumentWorkflow({ doc, onChanged }: { doc: DocumentItem; onChan
         </fieldset>)}
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={steps.length >= 12} onClick={() => setSteps(old => [...old, { signerId: "", capacity: "" }])}>Tambah Penandatangan</Button>
-          <Button disabled={busy || !reviewer || !steps.length || steps.some(s => !s.signerId || !s.capacity)} onClick={() => action("workflow", { reviewerId: reviewer, documentType, steps }, "put")}>Simpan Alur</Button>
-          <Button disabled={busy || unsavedWorkflow || !doc.signingSteps?.length} onClick={() => action("submit")}>Ajukan ke {reviewerTargetLabel}</Button>
+          <Button disabled={busy || !reviewer || steps.some(s => !s.signerId || !s.capacity)} onClick={() => action("workflow", { reviewerId: reviewer, documentType, steps }, "put")}>Simpan Alur</Button>
+          <Button disabled={busy || !reviewer || steps.some(s => !s.signerId || !s.capacity)} onClick={submit}>Ajukan ke {reviewerTargetLabel}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">Simpan alur sebelum mengajukan. Nama jabatan dikelola Admin; pilih pemeriksa (TU / Admin), penandatangan, dan kapasitas sesuai kebutuhan surat.</p>
+        <p className="text-xs text-muted-foreground">Pilih pemeriksa untuk langsung mengajukan. Tambahkan penandatangan dan kapasitas hanya jika dokumen memerlukan persetujuan tambahan.</p>
       </div>}
       {canReturn && <div className="space-y-3 border-t pt-3">
         {isReviewer && <p className="text-sm">Periksa dokumen lewat Preview. Bila TU / Admin menyusun surat keluaran, unggah PDF surat sebelum menyetujui.</p>}
