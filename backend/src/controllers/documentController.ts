@@ -588,17 +588,23 @@ export const documentQrPng = asyncHandler(async (req: Request, res: Response) =>
 export const deleteDocument = asyncHandler(async (req: Request, res: Response) => {
   const doc = await DocumentModel.findById(req.params.id);
   if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
-  if (req.user!.role !== "admin" && String(doc.uploader) !== req.user!.sub) {
-    throw ApiError.forbidden("Hanya pengunggah atau administrator yang dapat menghapus dokumen ini");
+  const isSuperAdmin = req.user!.role === "admin";
+  if (!isSuperAdmin && String(doc.uploader) !== req.user!.sub) {
+    throw ApiError.forbidden("Hanya pengunggah atau super admin yang dapat menghapus dokumen ini");
   }
-  if (doc.supersededBy || doc.previousVersionId || !["DRAFT", "UNSIGNED"].includes(doc.status)) throw ApiError.conflict("Dokumen yang sudah diproses atau memiliki riwayat versi tidak dapat dihapus");
-  if (doc.status === "PENDING_BLOCKCHAIN" && (doc.approvalUserId || doc.blockchainLockUntil)) {
+  if (doc.supersededBy || doc.previousVersionId) throw ApiError.conflict("Dokumen yang memiliki riwayat versi tidak dapat dihapus");
+  if (doc.status === "SIGNED" || doc.transactionHash) throw ApiError.conflict("Dokumen yang sudah tercatat di blockchain tidak dapat dihapus");
+  if (!isSuperAdmin && !["DRAFT", "UNSIGNED"].includes(doc.status)) {
+    throw ApiError.conflict("Pengguna hanya dapat menghapus draft yang belum diajukan");
+  }
+  if (doc.approvalUserId || (doc.blockchainLockUntil && doc.blockchainLockUntil > new Date())) {
     throw ApiError.conflict("Selesaikan pencatatan transaksi sebelum menghapus dokumen");
   }
 
   const deleted = await DocumentModel.findOneAndDelete({
     _id: doc._id, status: doc.status, supersededBy: null, previousVersionId: null,
     workflowVersion: doc.workflowVersion ? doc.workflowVersion : { $in: [0, null] },
+    transactionHash: null,
     $or: [{ blockchainLockUntil: null }, { blockchainLockUntil: { $lte: new Date() } }],
     ...(doc.status === "PENDING_BLOCKCHAIN" ? { approvalUserId: null } : {}),
   });

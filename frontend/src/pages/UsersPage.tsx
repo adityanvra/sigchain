@@ -235,9 +235,9 @@ export function UsersPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="mahasiswa">Mahasiswa</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="staff_akademik">Akademisi (Dosen)</SelectItem>
-                  <SelectItem value="staff_administrasi">Staff Administrasi</SelectItem>
+                  <SelectItem value="admin">Super Admin</SelectItem>
+                  <SelectItem value="staff_akademik">Akademisi / Dosen</SelectItem>
+                  <SelectItem value="staff_administrasi">Admin / TU</SelectItem>
                 </SelectContent>
               </Select>
             </div>

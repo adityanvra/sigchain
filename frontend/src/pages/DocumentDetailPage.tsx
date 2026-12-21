@@ -127,7 +127,11 @@ export function DocumentDetailPage() {
     (hasWorkflow ? activeSignerId === user._id && ["READY_TO_SIGN", "PARTIALLY_SIGNED", "PENDING_APPROVAL", "PENDING_BLOCKCHAIN"].includes(doc.status) :
       ["DRAFT", "UNSIGNED", "READY_TO_SIGN", "PENDING_BLOCKCHAIN"].includes(doc.status) && (user.role === "admin" || legacyAssigneeId === user._id || (!legacyAssigneeId && uploader?._id === user._id && user.role === "staff_akademik"))));
   const isPendingBlockchain = doc?.status === "PENDING_BLOCKCHAIN" || doc?.status === "PENDING_APPROVAL";
-  const canAssign = user?.role !== "mahasiswa" && !hasWorkflow && doc?.status !== "SIGNED" && (user?.role === "admin" || user?.role === "staff_administrasi");
+  const canAssign = user?.role !== "mahasiswa" && !hasWorkflow && !doc?.reviewer && doc?.status !== "SIGNED" && (user?.role === "admin" || user?.role === "staff_administrasi");
+  const canDelete = Boolean(doc && user && !doc.supersededBy && !doc.previousVersionId &&
+    (user.role === "admin"
+      ? doc.status !== "SIGNED" && !doc.transactionHash
+      : ["DRAFT", "UNSIGNED"].includes(doc.status) && uploader?._id === user._id));
   const isApplicant = Boolean(user?.role === "mahasiswa" && uploader?._id === user._id);
   const awaitingApplicantDelivery = Boolean(isApplicant && doc?.status === "SIGNED" && !doc.sentToApplicantAt);
 
@@ -297,7 +301,7 @@ export function DocumentDetailPage() {
           )}
 
           {/* Delete */}
-          {!doc.supersededBy && !doc.previousVersionId && ["DRAFT", "UNSIGNED"].includes(doc.status) && (user?.role === "admin" || (uploader && uploader._id === user?._id)) && (
+          {canDelete && (
             <Button variant="destructive" onClick={handleDelete}>
               <Trash2 className="mr-1.5 h-4 w-4" /> Hapus
             </Button>

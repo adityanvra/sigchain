@@ -36,10 +36,19 @@ export async function transition(doc: IDocument, changes: Record<string, unknown
 }
 const id = z.string().regex(/^[a-f0-9]{24}$/i, "ID pengguna tidak valid");
 export const configureWorkflow = asyncHandler(async (req, res) => {
-  const doc = await owned(req);
-  if (!["DRAFT", "UNSIGNED"].includes(doc.status)) throw ApiError.conflict("Alur hanya dapat diatur sebelum pengajuan dikirim");
+  const doc = await DocumentModel.findById(req.params.id);
+  if (!doc) throw ApiError.notFound("Dokumen tidak ditemukan");
+  const isSuperAdmin = req.user!.role === "admin";
+  const isUploader = idOf(doc.uploader) === req.user!.sub;
+  const isReviewer = doc.status === "SUBMITTED" && idOf(doc.reviewer) === req.user!.sub;
+  if (doc.supersededBy) throw ApiError.conflict("Gunakan versi pengganti dokumen ini");
+  if (!["DRAFT", "UNSIGNED"].includes(doc.status) && !(doc.status === "SUBMITTED" && (isReviewer || isSuperAdmin))) {
+    throw ApiError.conflict("Penandatangan hanya dapat diatur sebelum pemeriksaan selesai");
+  }
+  if (!isSuperAdmin && !isUploader && !isReviewer) throw ApiError.forbidden("Hanya pemohon, pemeriksa yang ditunjuk, atau super admin dapat mengatur penandatangan");
   const data = z.object({ documentType: z.string().trim().min(2).max(120), reviewerId: id,
     steps: z.array(z.object({ signerId: id, capacity: z.string().trim().min(2).max(120) })).max(12) }).parse(req.body);
+  if (isReviewer && !isSuperAdmin && data.reviewerId !== idOf(doc.reviewer)) throw ApiError.forbidden("Pemeriksa tidak dapat mengubah penugasan pemeriksa dokumen");
   const reviewer = await User.findById(data.reviewerId);
   if (!reviewer || !["admin", "staff_administrasi"].includes(reviewer.role)) throw ApiError.badRequest("Pemeriksa harus admin atau staf TU");
   const distinct = new Set<string>();
@@ -55,6 +64,9 @@ export const configureWorkflow = asyncHandler(async (req, res) => {
     steps.push({ signer: new Types.ObjectId(step.signerId), capacity: step.capacity, status: "WAITING" });
   }
   const updated = await transition(doc, { documentType: data.documentType, reviewer: reviewer._id, signingSteps: steps, currentStep: 0, assignedTo: steps[0]?.signer || reviewer._id });
+  if (doc.status === "SUBMITTED" && isSuperAdmin && idOf(doc.reviewer) !== String(reviewer._id)) {
+    await notifyDocument([reviewer._id], doc._id as Types.ObjectId, `Periksa pengajuan ${doc.namaDokumen}`);
+  }
   await recordAudit({ userId: req.user!.sub, action: "WORKFLOW", aktivitas: `Mengatur alur ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), steps: data.steps, reviewerId: data.reviewerId }, req });
   res.json({ success: true, document: updated });
 });
@@ -63,7 +75,7 @@ export const submitDocument = asyncHandler(async (req, res) => {
   if (!["DRAFT", "UNSIGNED"].includes(doc.status) || !doc.reviewer) throw ApiError.badRequest("Pilih pemeriksa TU / Admin sebelum mengajukan dokumen");
   const updated = await transition(doc, { status: "SUBMITTED", reviewReason: "" });
   const reviewerUser = await User.findById(doc.reviewer).select("role");
-  const targetLabel = reviewerUser?.role === "admin" ? "Admin" : "TU";
+  const targetLabel = reviewerUser?.role === "admin" ? "Super Admin" : "Admin / TU";
   await notifyDocument([doc.reviewer], doc._id as Types.ObjectId, `Periksa pengajuan ${doc.namaDokumen}`);
   await recordAudit({ userId: req.user!.sub, action: "SUBMIT", aktivitas: `Mengajukan ${doc.namaDokumen} untuk pemeriksaan ${targetLabel}`, metadata: { documentId: String(doc._id), version: doc.version, reviewerRole: reviewerUser?.role }, req });
   res.json({ success: true, document: updated });
@@ -140,6 +152,6 @@ export const prepareLetter = asyncHandler(async (req, res) => {
   if (!req.file) throw ApiError.badRequest("Unggah PDF surat keluaran");
   const updated = await transition(doc, { requestFileData: doc.requestFileData || doc.draftFileData, draftFileData: req.file.buffer, fileData: undefined,
     hasRequestFile: true, fileName: req.file.originalname, mimeType: req.file.mimetype, fileSize: req.file.size });
-  await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `${req.user!.role === "admin" ? "Admin" : "TU"} menyiapkan surat keluaran ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), version: doc.version }, req });
+  await recordAudit({ userId: req.user!.sub, action: "REVIEW", aktivitas: `${req.user!.role === "admin" ? "Super Admin" : "Admin / TU"} menyiapkan surat keluaran ${doc.namaDokumen}`, metadata: { documentId: String(doc._id), version: doc.version }, req });
   res.json({ success: true, document: updated.toObject({ transform: (_doc, ret: any) => { delete ret.requestFileData; delete ret.draftFileData; delete ret.fileData; return ret; } }) });
 });

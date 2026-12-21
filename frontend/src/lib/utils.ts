@@ -37,7 +37,7 @@ export function formatBytes(bytes?: number): string {
 
 export const roleLabel: Record<string, string> = {
   mahasiswa: "Mahasiswa",
-  admin: "Admin",
-  staff_akademik: "Akademisi",
-  staff_administrasi: "Staff Administrasi",
+  admin: "Super Admin",
+  staff_akademik: "Akademisi / Dosen",
+  staff_administrasi: "Admin / TU",
 };
